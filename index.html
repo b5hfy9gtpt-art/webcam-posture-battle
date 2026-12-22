@@ -4,76 +4,1585 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>웹캠 자세 배틀</title>
+  <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- MediaPipe Pose CDN (웹캠 자세 감지용) -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800;900&display=swap" rel="stylesheet" />
+  <!-- Google Fonts (Noto Sans KR & Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800;900&display=swap" rel="stylesheet">
   <style>
-    body{font-family:'Noto Sans KR','Inter',sans-serif} @keyframes float{50%{transform:translateY(-8px)}}
-    @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
-    .pet-float{animation:float 2.5s ease-in-out infinite}.warn{animation:shake .4s ease-in-out infinite}
-    #confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
+    /* 기본 폰트 및 부드러운 전환 */
+    body {
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+    }
+
+    /* 캐릭터 바운스 & 숨김 애니메이션 */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+    @keyframes shakeWarn {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px) rotate(-2deg); }
+      75% { transform: translateX(6px) rotate(2deg); }
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes hitFlash {
+      0% { transform: scale(1); filter: brightness(1); }
+      40% { transform: scale(0.92) rotate(-3deg); filter: brightness(1.8); }
+      100% { transform: scale(1); filter: brightness(1); }
+    }
+    @keyframes floatDamage {
+      0% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-48px) scale(1.25); }
+    }
+    @keyframes screenShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    /* 캐릭터 & 보스 전투 애니메이션 */
+    @keyframes petLunge {
+      0% { transform: translateX(0) scale(1); }
+      35% { transform: translateX(36px) scale(1.12); }
+      100% { transform: translateX(0) scale(1); }
+    }
+    @keyframes bossLunge {
+      0% { transform: translateX(0) scale(1); }
+      35% { transform: translateX(-36px) scale(1.12); }
+      100% { transform: translateX(0) scale(1); }
+    }
+    @keyframes projectileToRight {
+      0% { opacity: 1; left: 16%; transform: translateY(-50%) scale(0.9); }
+      100% { opacity: 0; left: 82%; transform: translateY(-50%) scale(1.5); }
+    }
+    @keyframes projectileToLeft {
+      0% { opacity: 1; left: 82%; transform: translateY(-50%) scale(0.9); }
+      100% { opacity: 0; left: 16%; transform: translateY(-50%) scale(1.5); }
+    }
+    .animate-pet-attack {
+      animation: petLunge 0.38s ease-out;
+    }
+    .animate-boss-attack {
+      animation: bossLunge 0.38s ease-out;
+    }
+    .battle-projectile {
+      position: fixed;
+      top: 52%;
+      font-size: 2rem;
+      pointer-events: none;
+      z-index: 45;
+      filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.85));
+    }
+    .animate-proj-right {
+      animation: projectileToRight 0.42s ease-in forwards;
+    }
+    .animate-proj-left {
+      animation: projectileToLeft 0.42s ease-in forwards;
+    }
+    .animate-float {
+      animation: floatSlow 2.6s ease-in-out infinite;
+    }
+    .animate-warn {
+      animation: shakeWarn 0.45s ease-in-out infinite;
+    }
+    .animate-pop {
+      animation: popIn 0.25s ease-out forwards;
+    }
+    .animate-hit {
+      animation: hitFlash 0.25s ease-out;
+    }
+    .animate-shake {
+      animation: screenShake 0.3s ease-in-out;
+    }
+    .damage-popup {
+      position: absolute;
+      font-weight: 900;
+      font-size: 1.5rem;
+      pointer-events: none;
+      animation: floatDamage 0.75s ease-out forwards;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+      z-index: 20;
+    }
+
+    /* 슬라이더 커스텀 */
+    input[type="range"] {
+      accent-color: #10b981;
+    }
+
+    /* 폭죽 캔버스 오버레이 */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
   </style>
 </head>
-<body class="min-h-screen bg-slate-950 text-slate-100">
-  <canvas id="confetti"></canvas>
-  <header class="sticky top-0 z-30 border-b border-slate-800 bg-slate-900/90 px-4 py-3 backdrop-blur">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3"><div class="grid h-10 w-10 place-items-center rounded-xl border border-emerald-400/40 bg-emerald-500/20 text-2xl">🐢</div><div><h1 class="text-xl font-black text-white">웹캠 자세 배틀</h1><p class="text-xs text-slate-400">실시간 자세 감지 &amp; 보스 대전</p></div></div>
-      <div class="flex flex-wrap items-center gap-2"><span id="adapter" class="rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1 text-xs text-emerald-300">입력: 웹캠 대기</span><button id="sound" class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-bold">🔊 경고음 ON</button><button id="reset" class="rounded-xl bg-rose-600 px-3 py-2 text-sm font-bold">↺ 초기화</button></div>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+  <!-- 폭죽 효과용 반응형 캔버스 -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- 상단 헤더 -->
+  <header class="w-full border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-2xl">
+          🐢
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight text-white">
+            웹캠 자세 배틀
+          </h1>
+          <p class="text-xs text-slate-400">
+            실시간 자세 감지 &amp; 보스 대전
+          </p>
+        </div>
+      </div>
+
+      <!-- 상태 요약 & 시연 제어 -->
+      <div class="flex items-center flex-wrap gap-2">
+        <!-- 메인 뷰 전환 탭 (배틀 / 바른자세 가이드) -->
+        <div class="inline-flex rounded-xl bg-slate-950/80 p-1 border border-slate-700/80">
+          <button id="battleTabBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-extrabold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 transition">
+            ⚔️ 배틀
+          </button>
+          <button id="guideTabBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-extrabold text-slate-400 hover:text-slate-200 transition">
+            🩺 바른자세
+          </button>
+        </div>
+        <span id="adapterBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+          입력: AI 웹캠 (정면 모드)
+        </span>
+        <button id="soundToggleBtn" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">
+          🔊 경고음 ON
+        </button>
+        <button id="resetBtn" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-rose-600 hover:bg-rose-500 text-white transition shadow-lg shadow-rose-900/30">
+          ↺ 시연 초기화
+        </button>
+      </div>
     </div>
   </header>
-  <main class="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-5 px-4 py-5 lg:grid-cols-12">
-    <aside class="flex flex-col gap-4 lg:col-span-4">
-      <section class="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-        <h2 class="mb-2 font-extrabold">📷 AI 웹캠 자세 감지</h2><p class="mb-4 text-xs leading-relaxed text-slate-400">정면 모드는 어깨 높이 차이를, 측면 모드는 목과 허리 기울기를 감지합니다.</p>
-        <div class="mb-4 grid grid-cols-2 gap-2"><button id="front" class="rounded-xl border border-emerald-400 bg-emerald-500/20 p-3 text-sm font-bold">👤 정면<br><small>어깨 수평 감지</small></button><button id="side" class="rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm font-bold">🧍 측면<br><small>목·허리 기울기</small></button></div>
-        <div class="mb-4 rounded-xl border border-indigo-500/40 bg-slate-950/70 p-3"><div class="flex items-center justify-between"><span class="text-xs font-bold text-indigo-300">실시간 카메라</span><button id="camera" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-black">카메라 켜기</button></div><div id="videoWrap" class="mt-3 hidden overflow-hidden rounded-lg border border-slate-700"><div class="relative aspect-video bg-black"><video id="video" class="h-full w-full scale-x-[-1] object-cover" playsinline muted></video><canvas id="overlay" class="pointer-events-none absolute inset-0 h-full w-full scale-x-[-1]"></canvas></div><p id="hint" class="bg-slate-950 px-2 py-1 text-center text-xs text-slate-300">상체가 보이게 앉아주세요</p></div></div>
-        <div class="mb-4 space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-4"><div class="flex justify-between"><span id="metricLabel" class="text-sm font-bold">어깨 기울기</span><b id="metric" class="text-emerald-400">0°</b></div><div id="metric2row" class="hidden justify-between border-t border-slate-800 pt-2"><span class="text-sm font-bold">허리 기울기</span><b id="metric2" class="text-emerald-400">0°</b></div><p id="desc" class="text-xs text-slate-400">양쪽 어깨의 수평 상태를 판정합니다.</p></div>
-        <div class="flex items-center justify-between rounded-xl bg-slate-950/70 p-3"><div><b class="text-sm">타이머 배속</b><p class="text-xs text-slate-400">켜면 1초가 1분으로 진행됩니다</p></div><button id="speed" class="rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-950">배속 ON</button></div>
-        <button id="stretchNow" class="mt-3 w-full rounded-xl bg-indigo-600 p-3 font-bold">🤸 기지개 미니게임 열기</button>
-      </section>
-      <section class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><h2 class="mb-3 font-extrabold">💧 실생활 건강 체크</h2><div class="space-y-2"><button id="water" class="flex w-full justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-sm"><b class="text-sky-300">🥤 물 한 잔 마시기</b><span id="waterCount">0잔</span></button><button id="eyes" class="flex w-full justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-sm"><b class="text-teal-300">👀 눈 휴식 체크</b><span id="eyeCount">0회</span></button></div><p id="toast" class="mt-3 hidden rounded-lg bg-emerald-700 p-3 text-sm font-bold"></p></section>
-    </aside>
-    <section class="flex flex-col gap-5 lg:col-span-8">
-      <div id="banner" class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-xl"><div><p class="mb-1 text-xs font-bold uppercase tracking-widest text-slate-400">현재 자세 판정</p><div class="flex flex-wrap items-center gap-3"><strong id="status" class="text-2xl font-black text-slate-300">카메라 대기 중</strong><span id="code" class="rounded-lg bg-slate-950 px-2 py-1 font-mono text-xs">STANDBY</span></div><p id="sub" class="mt-1 text-sm text-slate-300">카메라를 켜서 자세를 인식하세요.</p></div><div class="rounded-xl bg-slate-950/70 px-4 py-3 text-right"><p class="text-xs text-slate-400">현재 칭호</p><b id="title" class="text-amber-300">🌱 자세 새싹</b></div></div>
-      <div class="rounded-3xl border border-indigo-500/30 bg-gradient-to-br from-slate-950 via-[#1b1035] to-slate-950 p-5 shadow-2xl"><div class="mb-4 grid gap-3 sm:grid-cols-2"><div class="rounded-2xl border border-sky-500/30 bg-slate-950/70 p-4"><div class="flex justify-between"><b id="stage" class="text-sky-300">Lv.1 아기 거북이</b><b id="combo" class="text-emerald-300">🔥 콤보 x0</b></div><p class="mt-3 flex justify-between text-xs"><span>내 HP</span><span id="hpText">100 / 100</span></p><div class="mt-1 h-2 overflow-hidden rounded bg-slate-800"><div id="hpBar" class="h-full bg-sky-400" style="width:100%"></div></div><p class="mt-3 flex justify-between text-xs"><span>진화 게이지</span><span id="growthText">0%</span></p><div class="mt-1 h-2 overflow-hidden rounded bg-slate-800"><div id="growthBar" class="h-full bg-emerald-400" style="width:0%"></div></div></div><div class="rounded-2xl border border-rose-500/30 bg-slate-950/70 p-4"><div class="flex justify-between"><b class="text-rose-300">👾 거북목 괴물</b><b id="bossState" class="text-rose-300">대기 중</b></div><p class="mt-3 flex justify-between text-xs"><span>보스 HP</span><span id="bossText">Lv.1 | 100 / 100</span></p><div class="mt-1 h-2 overflow-hidden rounded bg-slate-800"><div id="bossBar" class="h-full bg-rose-500" style="width:100%"></div></div><p class="mt-4 flex justify-between text-xs text-slate-400"><span>바른 자세 유지 시 자동 공격</span><b id="coins" class="text-amber-300">🪙 0 코인</b></p></div></div>
-        <div class="flex min-h-60 items-end justify-between rounded-2xl border border-white/10 bg-slate-950/50 px-6 py-6 sm:px-12"><div class="text-center"><div id="pet" class="pet-float grid h-28 w-28 place-items-center rounded-full bg-emerald-500/15 text-6xl sm:h-36 sm:w-36 sm:text-7xl">🐢</div><span class="mt-2 inline-block text-xs text-sky-200">MY PET</span></div><div class="self-center text-4xl font-black italic text-amber-300">VS</div><div class="text-center"><div id="boss" class="grid h-28 w-28 place-items-center text-6xl sm:h-36 sm:w-36 sm:text-7xl">👾</div><span class="text-xs text-rose-200">BOSS</span></div></div>
+
+  <!-- 메인 콘텐츠: 배틀 탭 -->
+  <main id="battleView" class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- 좌측: AI 웹캠 제어 패널 (입력부) -->
+    <section class="lg:col-span-4 flex flex-col gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-extrabold text-white">📷 AI 웹캠 자세 감지 (입력)</h2>
+          <span class="text-xs px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300">WEBCAM</span>
+        </div>
+        <p class="text-xs text-slate-400 mb-4 leading-relaxed">
+          카메라 방향을 선택하고 카메라를 켜면 실시간으로 어깨 수평 또는 목·허리 기울기를 감지합니다.
+        </p>
+
+        <!-- 정면 / 측면 카메라 모드 선택 버튼 -->
+        <div class="grid grid-cols-2 gap-2 mb-4">
+          <button id="frontModeBtn" type="button" class="p-3 rounded-xl font-bold text-xs sm:text-sm border transition bg-emerald-500/25 border-emerald-400 text-emerald-200">
+            👤 정면 카메라<br /><span class="text-[11px] font-normal opacity-80">어깨 수평 감지</span>
+          </button>
+          <button id="sideModeBtn" type="button" class="p-3 rounded-xl font-bold text-xs sm:text-sm border transition bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600">
+            🧍 측면 카메라<br /><span class="text-[11px] font-normal opacity-80">목·허리 기울기</span>
+          </button>
+        </div>
+
+        <!-- 웹캠 연동 패널 -->
+        <div class="bg-slate-950/70 border border-indigo-500/40 rounded-xl p-3 mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-extrabold text-indigo-300">실시간 카메라 화면</span>
+            <button id="webcamToggleBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white transition">
+              카메라 켜기
+            </button>
+          </div>
+          <div id="webcamWrapper" class="hidden relative w-full aspect-video bg-black rounded-lg overflow-hidden border border-slate-700 mt-2">
+            <video id="webcamVideo" class="w-full h-full object-cover scale-x-[-1]" playsinline muted></video>
+            <canvas id="webcamOverlay" class="absolute inset-0 w-full h-full pointer-events-none scale-x-[-1]"></canvas>
+            <div id="webcamHint" class="absolute bottom-1.5 left-1.5 right-1.5 bg-slate-950/80 text-[10px] text-slate-200 px-2 py-1 rounded-md text-center">
+              카메라에 상체가 보이게 앉아주세요
+            </div>
+          </div>
+        </div>
+
+        <!-- 실시간 감지 수치 표시 카드 -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 mb-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <span id="metricLabel1" class="text-sm font-bold text-slate-200">어깨 수평 기울기</span>
+            <span id="metricValue1" class="text-lg font-black text-emerald-400">0°</span>
+          </div>
+          <div id="metricRow2" class="hidden items-center justify-between pt-2 border-t border-slate-800">
+            <span class="text-sm font-bold text-slate-200">허리 기울기</span>
+            <span id="metricValue2" class="text-lg font-black text-emerald-400">0°</span>
+          </div>
+          <p id="modeDescText" class="text-[11px] text-slate-400 pt-1">
+            양쪽 어깨의 높이 차이(각도)를 계산해 수평 상태를 판정합니다.
+          </p>
+        </div>
+
+        <!-- 미션 즉시 실행 -->
+        <div class="space-y-3">
+          <button id="triggerStretchBtn" type="button" class="w-full p-3 rounded-xl font-bold text-sm bg-indigo-600 hover:bg-indigo-500 text-white transition shadow-lg shadow-indigo-900/30">
+            🤸 5분 기지개 미니게임 바로 열기
+          </button>
+        </div>
       </div>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4"><div class="rounded-2xl border border-slate-800 bg-slate-900 p-4"><p class="text-xs text-slate-400">바른 자세 누적</p><b id="goodTime" class="text-2xl text-emerald-400">00:00</b></div><div class="rounded-2xl border border-slate-800 bg-slate-900 p-4"><p class="text-xs text-slate-400">경고 횟수</p><b id="warnings" class="text-2xl text-rose-400">0회</b></div><div class="rounded-2xl border border-slate-800 bg-slate-900 p-4"><p class="text-xs text-slate-400">기지개까지</p><b id="nextStretch" class="text-2xl text-indigo-300">05:00</b></div><div class="rounded-2xl border border-slate-800 bg-slate-900 p-4"><p class="text-xs text-slate-400">바른 자세율</p><b id="rate" class="text-2xl text-amber-300">100%</b></div></div>
+
+      <!-- 실생활 유용 기능: 눈 휴식 & 수분 섭취 체크 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-extrabold text-white">💧 실생활 건강 체크</h2>
+          <span class="text-xs px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">DAILY</span>
+        </div>
+        <div class="space-y-2.5 text-xs">
+          <button id="waterBtn" type="button" class="w-full p-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between transition">
+            <span class="font-bold text-sky-300">🥤 물 한 잔 마시기</span>
+            <span id="waterCountText" class="px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 font-black">0잔</span>
+          </button>
+          <button id="eyeRestBtn" type="button" class="w-full p-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between transition">
+            <span class="font-bold text-teal-300">👀 눈 휴식 (20초 먼 곳 보기)</span>
+            <span id="eyeRestCountText" class="px-2 py-0.5 rounded-md bg-teal-500/20 text-teal-300 font-black">0회</span>
+          </button>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-800">
+          <p class="text-[11px] font-bold text-slate-400 mb-2">📌 오늘의 추천 10초 스트레칭</p>
+          <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 leading-relaxed">
+            <p id="tipTitleText" class="font-black text-amber-300 mb-0.5">턱 당기기 (Chin Tuck)</p>
+            <p id="tipDescText">시선은 정면을 두고 턱을 목 쪽으로 수평하게 당겨 5초간 유지하세요.</p>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 우측: 메인 스테이지 (출력부) -->
+    <section class="lg:col-span-8 flex flex-col gap-5">
+      <!-- 대형 상태 배지 (교실 뒤에서도 잘 보이도록 강조) -->
+      <div id="statusBanner" class="rounded-2xl p-5 border flex flex-wrap items-center justify-between gap-4 transition-all duration-300 shadow-xl bg-emerald-500/15 border-emerald-400/40">
+        <div>
+          <p class="text-xs uppercase tracking-widest font-bold opacity-80 mb-1">현재 자세 판정 (PROCESS → OUTPUT)</p>
+          <div class="flex items-center gap-3 flex-wrap">
+            <span id="statusBadgeText" class="text-2xl sm:text-3xl font-black text-emerald-300">
+              바른 자세 유지 중!
+            </span>
+            <span id="statusCodeBadge" class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-slate-950/60 text-emerald-200 border border-emerald-400/30">
+              GOOD
+            </span>
+          </div>
+          <p id="statusSubText" class="text-sm text-slate-200 mt-1">
+            좋아요! 목과 어깨가 안정적입니다. 캐릭터가 쑥쑥 자라고 있어요.
+          </p>
+        </div>
+
+        <!-- 현재 획득 칭호 -->
+        <div class="bg-slate-950/70 border border-slate-700/80 rounded-xl px-4 py-3 text-right min-w-[160px]">
+          <p class="text-[11px] text-slate-400 font-semibold">현재 칭호</p>
+          <p id="titleBadge" class="text-base font-black text-amber-300">🌱 자세 새싹</p>
+        </div>
+      </div>
+
+      <!-- 통합 배틀 아레나 (나의 펫 vs 거북목 괴물 한 공간 대결) -->
+      <div id="bossCard" class="bg-gradient-to-br from-slate-950 via-[#1b1035] to-slate-950 border border-indigo-500/30 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
+        <!-- 아레나 배경 글로우 -->
+        <div class="pointer-events-none absolute -left-16 top-1/2 -translate-y-1/2 w-64 h-64 rounded-full bg-sky-500/15 blur-3xl"></div>
+        <div class="pointer-events-none absolute -right-16 top-1/2 -translate-y-1/2 w-64 h-64 rounded-full bg-rose-500/20 blur-3xl"></div>
+
+        <!-- 상단 양측 HP / 진화 게이지 바 -->
+        <div class="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+          <!-- 좌측: 내 펫 상태 -->
+          <div class="bg-slate-950/65 border border-sky-500/30 rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span id="petStageBadge" class="px-2.5 py-0.5 rounded-full text-xs font-black bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                Lv.1 아기 거북이
+              </span>
+              <span id="comboBadge" class="text-xs font-black text-emerald-300">🔥 콤보 x0</span>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] font-bold">
+                <span class="text-sky-200">내 HP</span>
+                <span id="playerHpText" class="text-sky-400">100 / 100</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="playerHpBar" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-300" style="width: 100%;"></div>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] font-bold">
+                <span class="text-emerald-200">진화 게이지</span>
+                <span id="growthPercentText" class="text-emerald-400">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="growthBar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 우측: 거북목 괴물 상태 -->
+          <div class="bg-slate-950/65 border border-rose-500/30 rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-black text-rose-300">👾 거북목 괴물</span>
+              <span id="bossStatusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-black bg-rose-500/20 text-rose-300 border border-rose-400/30">
+                등장 중
+              </span>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] font-bold">
+                <span class="text-rose-200">보스 HP</span>
+                <span id="bossHpText" class="text-rose-400">Lv.1 | 100 / 100</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="bossHpBar" class="h-full bg-gradient-to-r from-rose-600 to-orange-400 transition-all duration-300" style="width: 100%;"></div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] pt-1">
+              <span class="text-slate-400">바른 자세 유지 시 자동 공격</span>
+              <span id="coinText" class="font-bold text-amber-300">🪙 0 코인</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 한 공간 대결 스테이지 -->
+        <div class="relative z-10 min-h-[240px] sm:min-h-[270px] rounded-2xl bg-slate-950/45 border border-white/10 px-4 sm:px-10 py-6 flex items-end justify-between gap-4 overflow-hidden">
+          <!-- 바닥 라인 -->
+          <div class="pointer-events-none absolute inset-x-6 bottom-6 h-1 rounded-full bg-gradient-to-r from-sky-400/50 via-purple-400/30 to-rose-500/50"></div>
+
+          <!-- 좌측: 나의 펫 -->
+          <div class="relative z-10 flex flex-col items-center">
+            <div id="petContainer" class="w-28 h-28 sm:w-36 sm:h-36 flex items-center justify-center animate-float transition-transform duration-300 relative">
+              <!-- JS가 상태에 맞춰 렌더링 -->
+            </div>
+            <span class="mt-2 px-3 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-500/20 text-sky-200 border border-sky-400/30">
+              MY PET
+            </span>
+          </div>
+
+          <!-- 중앙 VS 엠블럼 -->
+          <div class="relative z-10 self-center flex flex-col items-center select-none">
+            <span class="text-2xl sm:text-4xl font-black italic tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-200 to-rose-500 drop-shadow">
+              VS
+            </span>
+            <span class="text-[10px] text-slate-400 font-semibold mt-1">BATTLE ARENA</span>
+          </div>
+
+          <!-- 우측: 거북목 괴물 -->
+          <div class="relative z-10 flex flex-col items-center">
+            <div id="bossContainer" class="w-28 h-28 sm:w-36 sm:h-36 flex flex-col items-center justify-center transition-transform duration-300 relative">
+              <div id="bossEmoji" class="text-6xl sm:text-7xl select-none drop-shadow-[0_0_18px_rgba(244,63,94,0.45)]">👾</div>
+              <p class="text-xs sm:text-sm font-black text-rose-300 mt-1">거북목 괴물</p>
+            </div>
+            <span class="mt-2 px-3 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/20 text-rose-200 border border-rose-400/30">
+              BOSS
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 누적 지표 & 다음 스트레칭 타이머 -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <p class="text-xs text-slate-400 font-semibold">바른 자세 누적</p>
+          <p id="goodTimeText" class="text-xl sm:text-2xl font-black text-emerald-400 mt-1">00:00</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <p class="text-xs text-slate-400 font-semibold">불균형 경고 횟수</p>
+          <p id="warnCountText" class="text-xl sm:text-2xl font-black text-rose-400 mt-1">0회</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <p class="text-xs text-slate-400 font-semibold">기지개까지 남은 시간</p>
+          <p id="nextStretchText" class="text-xl sm:text-2xl font-black text-indigo-300 mt-1">05:00</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <p class="text-xs text-slate-400 font-semibold">오늘의 바른 자세율</p>
+          <p id="postureRateText" class="text-xl sm:text-2xl font-black text-amber-300 mt-1">100%</p>
+        </div>
+      </div>
+
+      <!-- 마이크로비트 연동 안내 바 -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          💡 <strong class="text-slate-200">감지 안내:</strong> 현재는 <code class="text-emerald-300">readPostureFromWebcam()</code>으로 동작 중입니다. 정면 모드에서는 <strong>어깨 수평</strong>, 측면 모드에서는 <strong>목·허리 기울기</strong>를 실시간 분석합니다.
+        </span>
+      </div>
     </section>
   </main>
-  <div id="modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/90 p-4"><div class="w-full max-w-lg rounded-3xl border border-indigo-400/50 bg-slate-900 p-7 text-center"><p class="mb-2 text-indigo-300">🤸 STRETCH_READY 미션</p><h2 class="mb-2 text-2xl font-black">딩동! 기지개 타임!</h2><p class="mb-4 text-sm text-slate-300">버튼이나 스페이스바를 눌러 콤보를 12까지 채우세요.</p><div id="stretchEmoji" class="mb-3 text-6xl">🙆</div><p class="mb-3 text-rose-300">남은 시간 <b id="timeLeft">10</b>초</p><p id="stretchCombo" class="mb-2 text-amber-300">0 / 12</p><div class="mb-5 h-3 overflow-hidden rounded bg-slate-800"><div id="stretchBar" class="h-full bg-gradient-to-r from-indigo-500 to-amber-300" style="width:0%"></div></div><div class="flex gap-3"><button id="stretchHit" class="flex-1 rounded-xl bg-indigo-600 p-4 font-black">✨ 기지개 펴기! (Space)</button><button id="later" class="rounded-xl bg-slate-700 px-5">나중에</button></div></div></div>
+
+  <!-- 메인 콘텐츠: 바른자세 건강 정보 탭 -->
+  <section id="guideView" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+    <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-slate-800 rounded-3xl p-6 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+          HEALTH GUIDE
+        </span>
+        <span class="text-xs text-slate-400">실시간 5분(300초) 스트레칭 알람 연동</span>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-black text-white">🩺 바른자세 건강 가이드</h2>
+      <p class="text-sm text-slate-300 mt-1.5 leading-relaxed">
+        웹캠 자세 감지 기준과 일상에서 바로 실천할 수 있는 거북목 예방·스트레칭·눈 건강 정보를 정리했습니다.
+      </p>
+    </div>
+
+    <!-- 카메라 감지 기준 카드 -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-extrabold text-emerald-300">👤 정면 카메라 기준</h3>
+          <span class="text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">임계값 8°</span>
+        </div>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          양쪽 어깨의 높이 차이를 계산해 수평 상태를 확인합니다. 한쪽 팔로 마우스를 오래 쓰거나 가방을 한쪽으로 메면 불균형이 쉽게 생깁니다.
+        </p>
+        <ul class="text-xs text-slate-400 space-y-1 pt-1">
+          <li>• 양발을 바닥에 평평하게 두고 무릎과 엉덩이를 90° 근처로 유지하세요.</li>
+          <li>• 키보드·마우스를 몸통 가까이 두어 어깨가 들썩이지 않게 합니다.</li>
+        </ul>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-extrabold text-indigo-300">🧍 측면 카메라 기준</h3>
+          <span class="text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">목 20° · 허리 15°</span>
+        </div>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          귀-어깨-골반의 수직 정렬을 추적해 거북목과 허리 굽음을 감지합니다. 모니터가 낮을수록 고개가 앞으로 빠지기 쉽습니다.
+        </p>
+        <ul class="text-xs text-slate-400 space-y-1 pt-1">
+          <li>• 모니터 상단이 눈높이 또는 약간 아래에 오도록 받침대를 활용하세요.</li>
+          <li>• 등받이에 골반 끝까지 밀착해 허리 곡선을 지지합니다.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 추천 스트레칭 루틴 -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <h3 class="text-lg font-black text-white mb-4">🤸 추천 스트레칭 루틴</h3>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+          <p class="font-black text-amber-300">1. 턱 당기기 (Chin Tuck)</p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            시선은 정면을 유지한 채 턱을 목 뒤쪽으로 수평하게 당겨 5초간 버티고 5회 반복합니다.
+          </p>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+          <p class="font-black text-emerald-300">2. 가슴 활짝 열기</p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            등 뒤에서 깍지를 끼거나 양팔을 벌려 날개뼈를 모으며 10초간 깊게 호흡합니다.
+          </p>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+          <p class="font-black text-sky-300">3. 승모근 이완 &amp; 기지개</p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            어깨를 귀까지 올렸다가 힘을 빼고 떨어뜨린 뒤, 5분 알람에 맞춰 전신 기지개를 켭니다.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 눈 피로 & 수분 관리 수칙 -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
+        <h3 class="text-base font-extrabold text-teal-300">👀 눈 피로 예방 (20-20-20 습관)</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          화면 집중 중에는 눈 깜빡임이 줄어 안구건조가 악화됩니다. 20분마다 20피트(약 6m) 먼 곳을 20초간 바라보며 좌측 패널의 <strong>눈 휴식</strong> 버튼으로 기록해 보세요.
+        </p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
+        <h3 class="text-base font-extrabold text-sky-300">🥤 수분 섭취 &amp; 디스크 부담 완화</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          물을 챙겨 마시는 행동 자체가 자리에서 일어나 움직이는 계기가 됩니다. <strong>물 한 잔 마시기</strong>로 HP와 코인을 챙기며 휴식 리듬을 만들어 보세요.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5분 기지개 미니게임 모달 -->
+  <div id="stretchModal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-indigo-400/50 rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center shadow-2xl animate-pop">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold mb-3">
+        🤸 STRETCH_READY 미션
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-black text-white mb-2">
+        딩동! 5분 기지개 타임!
+      </h2>
+      <p class="text-sm text-slate-300 mb-5">
+        화면의 버튼을 클릭하거나 <strong class="text-amber-300">스페이스바</strong>를 신나게 연타해<br />
+        기지개 콤보 게이지를 100%까지 채우세요!
+      </p>
+
+      <div class="text-6xl mb-4" id="stretchEmoji">🙆</div>
+
+      <!-- 제한 시간 표시 -->
+      <div class="mb-3 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-300 text-sm font-black">
+        ⏱ 남은 시간: <span id="stretchTimerText">10</span>초
+      </div>
+
+      <!-- 콤보 게이지 -->
+      <div class="mb-2 flex justify-between text-xs font-bold">
+        <span class="text-indigo-300">기지개 콤보</span>
+        <span id="stretchComboText" class="text-amber-300">0 / 12</span>
+      </div>
+      <div class="w-full h-4 bg-slate-800 rounded-full overflow-hidden mb-5">
+        <div id="stretchProgressBar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-400 to-amber-300 transition-all duration-150" style="width: 0%;"></div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="stretchActionBtn" type="button" class="flex-1 py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-emerald-500 hover:from-indigo-500 hover:to-emerald-400 text-white font-black text-lg shadow-lg transition active:scale-95">
+          ✨ 기지개 펴기! (Space)
+        </button>
+        <button id="stretchCloseBtn" type="button" class="py-4 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm transition">
+          나중에
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 미션 성공 토스트 알림 -->
+  <div id="toastBox" class="fixed bottom-5 right-5 z-50 hidden bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-2xl font-bold text-sm border border-emerald-300/50 animate-pop">
+    🎉 미션 성공!
+  </div>
+
   <script>
-    const $=id=>document.getElementById(id), KEY='turtleEscapeDaily', MIN_VIS=.55;
-    const s={mode:'FRONT',enabled:false,ready:false,posture:'STANDBY',shoulder:0,neck:0,waist:0,stream:null,pose:null,raf:0,fast:true,sound:true,good:0,warn:0,coins:0,growth:0,hp:100,bossHp:100,wave:1,combo:0,goodTicks:0,totalTicks:0,water:0,eyes:0,stretchSec:300,stretchOpen:false,stretchCount:0,stretchTime:10,timer:null};
-    function dateKey(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
-    function save(){try{localStorage.setItem(KEY,JSON.stringify({date:dateKey(),good:s.good,warn:s.warn,coins:s.coins,water:s.water,eyes:s.eyes,goodTicks:s.goodTicks,totalTicks:s.totalTicks}))}catch(e){console.warn('기록 저장 실패',e)}}
-    function load(){try{const x=JSON.parse(localStorage.getItem(KEY)||'null');if(!x||x.date!==dateKey())return;['good','warn','coins','water','eyes','goodTicks','totalTicks'].forEach(k=>{if(Number.isFinite(x[k]))s[k]=x[k]})}catch(e){console.warn('기록 불러오기 실패',e)}}
-    function resetDetection(){s.ready=false;s.posture='STANDBY';s.shoulder=s.neck=s.waist=0}
-    function valid(p){return p&&Number.isFinite(p.visibility)&&p.visibility>=MIN_VIS}
-    function angle(a,b){return Math.round(Math.atan2(Math.abs(a.x-b.x),Math.max(.001,Math.abs(a.y-b.y)))*180/Math.PI)}
-    function hint(text){$('hint').textContent=text}
-    function analyze(r){const c=$('overlay').getContext('2d'),cv=$('overlay');c.clearRect(0,0,cv.width,cv.height);const lm=r.poseLandmarks;if(!lm){resetDetection();hint('인식 끊김 · 상체가 보이게 앉아주세요');render();return}
-      if(s.mode==='FRONT'){const l=lm[11],r=lm[12];if(!valid(l)||!valid(r)){resetDetection();hint('양쪽 어깨가 잘 보이게 조정하세요');render();return}const deg=Math.round(Math.atan2(Math.abs(l.y-r.y),Math.max(.001,Math.abs(l.x-r.x)))*180/Math.PI);s.shoulder=deg;s.posture=deg>=8?'ROUNDED_SHOULDER':'GOOD';draw([l,r],s.posture==='GOOD'?'#10b981':'#f43f5e')}
-      else{const pairs=[[lm[7],lm[11],lm[23]],[lm[8],lm[12],lm[24]]];const score=p=>p.every(valid)?Math.min(...p.map(x=>x.visibility)):-1;const pts=score(pairs[0])>=score(pairs[1])?pairs[0]:pairs[1];if(score(pts)<MIN_VIS){resetDetection();hint('귀·어깨·골반이 모두 보이게 조정하세요');render();return}s.neck=angle(pts[0],pts[1]);s.waist=angle(pts[1],pts[2]);s.posture=s.neck>=20?'FORWARD_HEAD':s.waist>=15?'ROUNDED_SHOULDER':'GOOD';draw(pts,s.posture==='GOOD'?'#10b981':'#f43f5e')}
-      s.ready=true;hint(s.mode==='FRONT'?`어깨 기울기 ${s.shoulder}°`:`목 ${s.neck}° · 허리 ${s.waist}°`);render();
-      function draw(points,color){c.strokeStyle=color;c.lineWidth=4;c.beginPath();points.forEach((p,i)=>{const x=p.x*cv.width,y=p.y*cv.height;i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke();points.forEach(p=>{c.fillStyle='#fbbf24';c.beginPath();c.arc(p.x*cv.width,p.y*cv.height,6,0,7);c.fill()})}}
-    async function startCamera(){const btn=$('camera');btn.disabled=true;btn.textContent='연결 중...';try{if(!navigator.mediaDevices?.getUserMedia)throw Error('이 브라우저에서 카메라를 사용할 수 없습니다. HTTPS 또는 localhost에서 열어주세요.');s.stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'},audio:false});$('video').srcObject=s.stream;await $('video').play();$('videoWrap').classList.remove('hidden');$('overlay').width=$('video').videoWidth||640;$('overlay').height=$('video').videoHeight||480;if(!window.Pose)throw Error('MediaPipe Pose를 불러오지 못했습니다.');const p=new Pose({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/pose/${f}`});p.setOptions({modelComplexity:0,smoothLandmarks:true,minDetectionConfidence:.5,minTrackingConfidence:.5});p.onResults(analyze);s.pose=p;s.enabled=true;btn.textContent='카메라 끄기';$('adapter').textContent=`입력: 웹캠 (${s.mode==='FRONT'?'정면':'측면'} 대기)`;loop()}catch(e){console.error(e);stopCamera();toast(e.message||'카메라를 시작할 수 없습니다. 권한을 확인하세요.')}finally{btn.disabled=false}}
-    async function loop(){if(!s.enabled)return;try{if($('video').readyState>=2)await s.pose.send({image:$('video')})}catch(e){console.error('Pose 추론 실패',e);resetDetection();hint('자세 추론 오류 · 조명과 카메라 위치를 확인하세요')}s.raf=requestAnimationFrame(loop)}
-    function stopCamera(){s.enabled=false;resetDetection();cancelAnimationFrame(s.raf);if(s.stream)s.stream.getTracks().forEach(t=>t.stop());s.stream=null;if(s.pose){s.pose.close();s.pose=null}$('video').srcObject=null;$('videoWrap').classList.add('hidden');$('camera').textContent='카메라 켜기';$('adapter').textContent='입력: 웹캠 대기';render()}
-    function mode(m){s.mode=m;resetDetection();$('front').className=m==='FRONT'?'rounded-xl border border-emerald-400 bg-emerald-500/20 p-3 text-sm font-bold':'rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm font-bold';$('side').className=m==='SIDE'?'rounded-xl border border-emerald-400 bg-emerald-500/20 p-3 text-sm font-bold':'rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm font-bold';$('adapter').textContent=`입력: 웹캠 (${m==='FRONT'?'정면':'측면'} ${s.enabled?'대기':'모드'})`;hint(m==='FRONT'?'정면에서 양쪽 어깨가 보이게 앉아주세요':'측면에서 귀·어깨·골반이 보이게 앉아주세요');render()}
-    function toast(t){$('toast').textContent=t;$('toast').classList.remove('hidden');clearTimeout(toast.id);toast.id=setTimeout(()=>$('toast').classList.add('hidden'),2600)}
-    function tone(f=440){if(!s.sound)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!tone.ctx)tone.ctx=new C();const o=tone.ctx.createOscillator(),g=tone.ctx.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(tone.ctx.destination);o.start();o.stop(tone.ctx.currentTime+.12)}catch(e){console.warn('오디오 재생 실패',e)}}
-    function modal(open){s.stretchOpen=open;$('modal').classList.toggle('hidden',!open);$('modal').classList.toggle('flex',open);if(s.timer)clearInterval(s.timer);if(open){s.stretchCount=0;s.stretchTime=10;stretchUI();s.timer=setInterval(()=>{if(--s.stretchTime<=0){modal(false);s.hp=Math.max(10,s.hp-15);s.stretchSec=300;toast('시간 초과! HP -15');render()}else stretchUI()},1000)}}
-    function hit(){if(!s.stretchOpen)return;s.stretchCount++;stretchUI();tone(440+s.stretchCount*20);if(s.stretchCount>=12){s.coins+=30;s.hp=Math.min(100,s.hp+20);s.growth=Math.min(100,s.growth+18);s.bossHp=Math.max(0,s.bossHp-22);s.stretchSec=300;modal(false);toast('🎉 기지개 성공! +30 코인 · HP 회복 · 보스 피해');save();render()}}
-    function stretchUI(){$('stretchCombo').textContent=`${s.stretchCount} / 12`;$('stretchBar').style.width=`${Math.min(100,s.stretchCount/12*100)}%`;$('timeLeft').textContent=s.stretchTime;$('stretchEmoji').textContent=s.stretchCount%2?'🙌':'🙆'}
-    function simulation(){if(!s.enabled||!s.ready){s.combo=0;render();return}const good=s.posture==='GOOD',delta=s.fast?60:1;s.totalTicks++;if(good){s.goodTicks++;s.good+=delta/60;s.combo++;s.growth=Math.min(100,s.growth+(s.fast?3.5:.2));s.coins+=s.fast?(s.combo>=5?4:2):0;s.bossHp-=s.fast?(s.combo>=5?5:2.5):.1;if(s.bossHp<=0){s.wave++;s.bossHp=100;s.coins+=50;toast(`보스 처치! Lv.${s.wave} 등장 (+50 코인)`)} }else{s.combo=0;s.hp-=s.fast?4:1;if(s.hp<=0){s.hp=100;s.coins=Math.max(0,s.coins-10)}if(s.posture!==simulation.prev){s.warn++;tone(320)} }simulation.prev=s.posture;if(!s.stretchOpen){s.stretchSec=Math.max(0,s.stretchSec-delta);if(!s.stretchSec)modal(true)}save();render()}
-    function fmt(n){return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(Math.floor(n%60)).padStart(2,'0')}`}
-    function render(){const detecting=s.enabled&&s.ready,good=s.posture==='GOOD';$('metricLabel').textContent=s.mode==='FRONT'?'어깨 수평 기울기':'목 기울기 (귀-어깨)';$('metric').textContent=`${s.mode==='FRONT'?s.shoulder:s.neck}°`;$('metric2row').classList.toggle('hidden',s.mode==='FRONT');$('metric2row').classList.toggle('flex',s.mode==='SIDE');$('metric2').textContent=`${s.waist}°`;$('desc').textContent=s.mode==='FRONT'?'어깨 기울기 8° 이상이면 불균형으로 판정합니다.':'목 20° 또는 허리 15° 이상이면 기울어짐으로 판정합니다.';$('status').textContent=!detecting?'카메라 대기 중':good?'바른 자세 유지 중!':s.posture==='FORWARD_HEAD'?'거북목 주의! 목을 당기세요':s.mode==='FRONT'?'어깨 기울어짐 주의!':'허리 기울어짐 주의!';$('status').className=`text-2xl font-black ${!detecting?'text-slate-300':good?'text-emerald-300':'text-rose-300'}`;$('code').textContent=detecting?s.posture:'STANDBY';$('sub').textContent=!detecting?'카메라에 상체가 인식되면 전투가 시작됩니다.':good?'좋아요! 캐릭터가 성장하고 보스에게 피해를 줍니다.':'자세를 편안하게 바로잡아 보세요.';$('banner').className=`flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 shadow-xl ${!detecting?'border-slate-700 bg-slate-900':good?'border-emerald-400/40 bg-emerald-500/10':'border-rose-400/40 bg-rose-500/10'}`;$('pet').textContent=s.growth>=75?'🦢':s.growth>=35?'🦒':'🐢';$('stage').textContent=s.growth>=75?'Lv.3 건강한 학':s.growth>=35?'Lv.2 쑥쑥 기린':'Lv.1 아기 거북이';$('combo').textContent=`🔥 콤보 x${s.combo}`;$('hpText').textContent=`${Math.max(0,Math.round(s.hp))} / 100`;$('hpBar').style.width=`${Math.max(0,s.hp)}%`;$('growthText').textContent=`${Math.round(s.growth)}%`;$('growthBar').style.width=`${s.growth}%`;$('bossText').textContent=`Lv.${s.wave} | ${Math.max(0,Math.round(s.bossHp))} / 100`;$('bossBar').style.width=`${Math.max(0,s.bossHp)}%`;$('bossState').textContent=detecting?'전투 중':'대기 중';$('boss').textContent=detecting?(good?'😵':'😈'):'👾';$('coins').textContent=`🪙 ${s.coins} 코인`;$('goodTime').textContent=fmt(s.good*60);$('warnings').textContent=`${s.warn}회`;$('nextStretch').textContent=fmt(s.stretchSec);$('rate').textContent=`${s.totalTicks?Math.round(s.goodTicks/s.totalTicks*100):100}%`;$('waterCount').textContent=`${s.water}잔`;$('eyeCount').textContent=`${s.eyes}회`;$('title').textContent=s.growth>=75?'👑 오늘의 척추 요정':s.warn>=3?'🐢 탈출 준비생':'🌱 자세 새싹'}
-    $('front').onclick=()=>mode('FRONT');$('side').onclick=()=>mode('SIDE');$('camera').onclick=()=>s.enabled?stopCamera():startCamera();$('speed').onclick=()=>{s.fast=!s.fast;$('speed').textContent=s.fast?'배속 ON':'배속 OFF';$('speed').classList.toggle('bg-amber-500',s.fast);$('speed').classList.toggle('bg-slate-600',!s.fast)};$('sound').onclick=()=>{s.sound=!s.sound;$('sound').textContent=s.sound?'🔊 경고음 ON':'🔇 경고음 OFF'};$('stretchNow').onclick=()=>modal(true);$('stretchHit').onclick=hit;$('later').onclick=()=>{modal(false);s.stretchSec=300;render()};window.onkeydown=e=>{if(e.code==='Space'&&s.stretchOpen){e.preventDefault();hit()}};$('water').onclick=()=>{s.water++;s.hp=Math.min(100,s.hp+5);s.coins+=5;save();render();toast('수분 충전 완료! +5 HP & 코인')};$('eyes').onclick=()=>{s.eyes++;s.hp=Math.min(100,s.hp+5);s.coins+=5;save();render();toast('눈 휴식 완료! +5 HP & 코인')};$('reset').onclick=()=>{stopCamera();Object.assign(s,{good:0,warn:0,coins:0,growth:0,hp:100,bossHp:100,wave:1,combo:0,goodTicks:0,totalTicks:0,water:0,eyes:0,stretchSec:300});save();render();toast('시연 상태를 초기화했습니다')};
-    load();render();setInterval(simulation,1000);const canvas=$('confetti');canvas.width=innerWidth;canvas.height=innerHeight;window.onresize=()=>{canvas.width=innerWidth;canvas.height=innerHeight};
+    /**
+     * =========================================================
+     * 1. 입력 어댑터 계층 (AI 웹캠 전용: 정면/측면 모드)
+     * =========================================================
+     */
+    const MIN_LANDMARK_VISIBILITY = 0.55;
+
+    const webcamInput = {
+      mode: 'FRONT', // 'FRONT' (정면: 어깨 수평) | 'SIDE' (측면: 목·허리 기울기)
+      enabled: false,
+      ready: false,
+      posture: 'STANDBY',
+      shoulderAngle: 0,
+      neckAngle: 0,
+      waistAngle: 0,
+      tiltAngle: 0,
+      stream: null,
+      pose: null,
+      rafId: null,
+      lastInferenceErrorAt: 0,
+    };
+
+    function resetWebcamDetectionState(posture = 'STANDBY') {
+      webcamInput.ready = false;
+      webcamInput.posture = posture;
+      webcamInput.shoulderAngle = 0;
+      webcamInput.neckAngle = 0;
+      webcamInput.waistAngle = 0;
+      webcamInput.tiltAngle = 0;
+    }
+
+    function hasValidVisibility(point, minVisibility = MIN_LANDMARK_VISIBILITY) {
+      return Boolean(point) && (point.visibility ?? 0) >= minVisibility;
+    }
+
+    function readPostureFromWebcam() {
+      return {
+        source: 'WEBCAM',
+        mode: webcamInput.mode,
+        posture: webcamInput.posture,
+        tiltAngle: Math.round(webcamInput.tiltAngle),
+        shoulderAngle: Math.round(webcamInput.shoulderAngle),
+        neckAngle: Math.round(webcamInput.neckAngle),
+        waistAngle: Math.round(webcamInput.waistAngle),
+      };
+    }
+
+    function readPostureFromMicrobit() {
+      // 추후 WebSerial / WebBluetooth 수신 데이터를 동일 인터페이스로 반환
+      return null;
+    }
+
+    function getCurrentPostureInput() {
+      const microbitData = readPostureFromMicrobit();
+      if (microbitData) return microbitData;
+      return readPostureFromWebcam();
+    }
+
+    function calcAngleFromVertical(p1, p2) {
+      // 두 점(p1: 위, p2: 아래)을 잇는 선이 수직선과 이루는 각도(0~90도)
+      const dx = Math.abs(p1.x - p2.x);
+      const dy = Math.max(0.001, Math.abs(p2.y - p1.y));
+      return (Math.atan2(dx, dy) * 180) / Math.PI;
+    }
+
+    /**
+     * =========================================================
+     * 1-1. 웹캠 MediaPipe Pose 자세 분석 로직 (정면 / 측면)
+     * =========================================================
+     */
+    async function startWebcam() {
+      const videoEl = document.getElementById('webcamVideo');
+      const overlayEl = document.getElementById('webcamOverlay');
+      const wrapperEl = document.getElementById('webcamWrapper');
+      const btnEl = document.getElementById('webcamToggleBtn');
+      const adapterBadge = document.getElementById('adapterBadge');
+      const hintEl = document.getElementById('webcamHint');
+
+      try {
+        btnEl.textContent = '연결 중...';
+        btnEl.disabled = true;
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+          audio: false,
+        });
+        webcamInput.stream = stream;
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        wrapperEl.classList.remove('hidden');
+        overlayEl.width = videoEl.videoWidth || 640;
+        overlayEl.height = videoEl.videoHeight || 480;
+        resetWebcamDetectionState('STANDBY');
+        hintEl.textContent = '카메라 대기 중... 상체 인식을 기다리는 중입니다';
+        renderUI();
+
+        if (!window.Pose) {
+          throw new Error('MediaPipe Pose 로드 실패');
+        }
+
+        const pose = new window.Pose({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`,
+        });
+        pose.setOptions({
+          modelComplexity: 0,
+          smoothLandmarks: true,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+
+        pose.onResults((results) => {
+          const ctx = overlayEl.getContext('2d');
+          ctx.clearRect(0, 0, overlayEl.width, overlayEl.height);
+
+          if (!results.poseLandmarks) {
+            resetWebcamDetectionState('STANDBY');
+            hintEl.textContent = webcamInput.mode === 'FRONT'
+              ? '인식 끊김 · 정면에서 양쪽 어깨가 보이게 앉아주세요'
+              : '인식 끊김 · 측면에서 귀·어깨·골반이 보이게 앉아주세요';
+            renderUI();
+            return;
+          }
+
+          const lm = results.poseLandmarks;
+          const leftEar = lm[7];
+          const rightEar = lm[8];
+          const leftShoulder = lm[11];
+          const rightShoulder = lm[12];
+          const leftHip = lm[23];
+          const rightHip = lm[24];
+
+          if (webcamInput.mode === 'FRONT') {
+            // [정면 카메라] 양쪽 어깨 수평 각도 및 신뢰도 검증
+            if (!hasValidVisibility(leftShoulder) || !hasValidVisibility(rightShoulder)) {
+              resetWebcamDetectionState('STANDBY');
+              hintEl.textContent = '어깨 신뢰도 낮음 · 양쪽 어깨가 선명히 보이게 조정하세요';
+              renderUI();
+              return;
+            }
+
+            const dx = Math.max(0.001, Math.abs(leftShoulder.x - rightShoulder.x));
+            const dy = Math.abs(leftShoulder.y - rightShoulder.y);
+            const shoulderDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
+
+            webcamInput.shoulderAngle = shoulderDeg;
+            webcamInput.tiltAngle = shoulderDeg;
+            webcamInput.posture = shoulderDeg >= 8 ? 'ROUNDED_SHOULDER' : 'GOOD';
+            webcamInput.ready = true;
+            hintEl.textContent = `정면 어깨 수평: ${shoulderDeg}° (${webcamInput.posture === 'GOOD' ? '수평 양호' : '기울어짐'})`;
+
+            ctx.strokeStyle = webcamInput.posture === 'GOOD' ? '#10b981' : '#f43f5e';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(leftShoulder.x * overlayEl.width, leftShoulder.y * overlayEl.height);
+            ctx.lineTo(rightShoulder.x * overlayEl.width, rightShoulder.y * overlayEl.height);
+            ctx.stroke();
+
+            [leftShoulder, rightShoulder].forEach((pt) => {
+              ctx.fillStyle = '#fbbf24';
+              ctx.beginPath();
+              ctx.arc(pt.x * overlayEl.width, pt.y * overlayEl.height, 6, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          } else {
+            // [측면 카메라] 귀·어깨·골반 신뢰도 검증 후 좌/우 선택
+            const leftScore = Math.min(
+              leftEar?.visibility ?? 0,
+              leftShoulder?.visibility ?? 0,
+              leftHip?.visibility ?? 0
+            );
+            const rightScore = Math.min(
+              rightEar?.visibility ?? 0,
+              rightShoulder?.visibility ?? 0,
+              rightHip?.visibility ?? 0
+            );
+            const useLeft = leftScore >= rightScore;
+            const ear = useLeft ? leftEar : rightEar;
+            const shoulder = useLeft ? leftShoulder : rightShoulder;
+            const hip = useLeft ? leftHip : rightHip;
+
+            if (
+              !hasValidVisibility(ear) ||
+              !hasValidVisibility(shoulder) ||
+              !hasValidVisibility(hip)
+            ) {
+              resetWebcamDetectionState('STANDBY');
+              hintEl.textContent = '측면 신뢰도 낮음 · 귀·어깨·골반이 모두 보이게 앉아주세요';
+              renderUI();
+              return;
+            }
+
+            const neckDeg = Math.round(calcAngleFromVertical(ear, shoulder));
+            const waistDeg = Math.round(calcAngleFromVertical(shoulder, hip));
+
+            webcamInput.neckAngle = neckDeg;
+            webcamInput.waistAngle = waistDeg;
+            webcamInput.tiltAngle = Math.max(neckDeg, waistDeg);
+
+            if (neckDeg >= 20) {
+              webcamInput.posture = 'FORWARD_HEAD';
+            } else if (waistDeg >= 15) {
+              webcamInput.posture = 'ROUNDED_SHOULDER';
+            } else {
+              webcamInput.posture = 'GOOD';
+            }
+            webcamInput.ready = true;
+            hintEl.textContent = `측면 목: ${neckDeg}° | 허리: ${waistDeg}°`;
+
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = neckDeg >= 20 ? '#f43f5e' : '#10b981';
+            ctx.beginPath();
+            ctx.moveTo(ear.x * overlayEl.width, ear.y * overlayEl.height);
+            ctx.lineTo(shoulder.x * overlayEl.width, shoulder.y * overlayEl.height);
+            ctx.stroke();
+
+            ctx.strokeStyle = waistDeg >= 15 ? '#f59e0b' : '#10b981';
+            ctx.beginPath();
+            ctx.moveTo(shoulder.x * overlayEl.width, shoulder.y * overlayEl.height);
+            ctx.lineTo(hip.x * overlayEl.width, hip.y * overlayEl.height);
+            ctx.stroke();
+
+            [ear, shoulder, hip].forEach((pt) => {
+              ctx.fillStyle = '#fbbf24';
+              ctx.beginPath();
+              ctx.arc(pt.x * overlayEl.width, pt.y * overlayEl.height, 6, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          }
+
+          renderUI();
+        });
+
+        webcamInput.pose = pose;
+        webcamInput.enabled = true;
+        btnEl.disabled = false;
+        btnEl.textContent = '카메라 끄기';
+        btnEl.className = 'px-3 py-1.5 rounded-lg text-xs font-black bg-rose-600 hover:bg-rose-500 text-white transition';
+        adapterBadge.textContent = webcamInput.mode === 'FRONT' ? '입력: AI 웹캠 (정면 대기)' : '입력: AI 웹캠 (측면 대기)';
+        renderUI();
+        showToast('📷 웹캠이 켜졌습니다. 자세를 인식하면 전투가 시작됩니다.');
+
+        const detectLoop = async () => {
+          if (!webcamInput.enabled) return;
+          if (videoEl.readyState >= 2) {
+            try {
+              await pose.send({ image: videoEl });
+            } catch (err) {
+              console.error('[MediaPipe Pose] 추론 오류:', err);
+              resetWebcamDetectionState('STANDBY');
+              hintEl.textContent = '자세 추론 오류 발생 · 카메라 위치나 조명을 확인하세요';
+              const now = Date.now();
+              if (now - webcamInput.lastInferenceErrorAt > 5000) {
+                webcamInput.lastInferenceErrorAt = now;
+                showToast('⚠️ 자세 추론 중 오류가 발생해 대기 상태로 전환했습니다.');
+              }
+              renderUI();
+            }
+          }
+          webcamInput.rafId = requestAnimationFrame(detectLoop);
+        };
+        detectLoop();
+      } catch (err) {
+        console.error('[Webcam] 시작 실패:', err);
+        stopWebcam();
+        btnEl.disabled = false;
+        showToast('⚠️ 카메라 권한이 없거나 연결할 수 없습니다.');
+      }
+    }
+
+    function stopWebcam() {
+      webcamInput.enabled = false;
+      resetWebcamDetectionState('STANDBY');
+      if (webcamInput.rafId) {
+        cancelAnimationFrame(webcamInput.rafId);
+        webcamInput.rafId = null;
+      }
+      if (webcamInput.stream) {
+        webcamInput.stream.getTracks().forEach((t) => t.stop());
+        webcamInput.stream = null;
+      }
+      const wrapperEl = document.getElementById('webcamWrapper');
+      const btnEl = document.getElementById('webcamToggleBtn');
+      if (wrapperEl) wrapperEl.classList.add('hidden');
+      if (btnEl) {
+        btnEl.textContent = '카메라 켜기';
+        btnEl.className = 'px-3 py-1.5 rounded-lg text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white transition';
+      }
+    }
+
+    function setCameraMode(mode) {
+      webcamInput.mode = mode;
+      resetWebcamDetectionState('STANDBY');
+      const frontBtn = document.getElementById('frontModeBtn');
+      const sideBtn = document.getElementById('sideModeBtn');
+      const adapterBadge = document.getElementById('adapterBadge');
+      const hintEl = document.getElementById('webcamHint');
+
+      if (mode === 'FRONT') {
+        frontBtn.className = 'p-3 rounded-xl font-bold text-xs sm:text-sm border transition bg-emerald-500/25 border-emerald-400 text-emerald-200';
+        sideBtn.className = 'p-3 rounded-xl font-bold text-xs sm:text-sm border transition bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600';
+        adapterBadge.textContent = webcamInput.enabled ? '입력: AI 웹캠 (정면 대기)' : '입력: AI 웹캠 (정면 모드)';
+        if (hintEl) hintEl.textContent = '정면에서 양쪽 어깨가 보이게 앉아주세요';
+        showToast('👤 정면 카메라 모드: 어깨 수평을 감지합니다.');
+      } else {
+        sideBtn.className = 'p-3 rounded-xl font-bold text-xs sm:text-sm border transition bg-emerald-500/25 border-emerald-400 text-emerald-200';
+        frontBtn.className = 'p-3 rounded-xl font-bold text-xs sm:text-sm border transition bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600';
+        adapterBadge.textContent = webcamInput.enabled ? '입력: AI 웹캠 (측면 대기)' : '입력: AI 웹캠 (측면 모드)';
+        if (hintEl) hintEl.textContent = '측면에서 귀·어깨·골반이 보이게 앉아주세요';
+        showToast('🧍 측면 카메라 모드: 목·허리 기울기를 감지합니다.');
+      }
+      renderUI();
+    }
+
+    function playTone(freq, duration = 0.14, type = 'sine', volume = 0.12) {
+      if (!state.soundEnabled) return;
+      try {
+        ensureAudioContext();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.value = volume;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {
+        // 오디오 차단 환경 안전 무시
+      }
+    }
+
+    function playWarningSound() {
+      playTone(320, 0.16, 'sawtooth', 0.08);
+      setTimeout(() => playTone(240, 0.2, 'sawtooth', 0.08), 160);
+    }
+
+    function playComboSound(combo) {
+      playTone(440 + combo * 35, 0.09, 'triangle', 0.1);
+    }
+
+    function playSuccessFanfare() {
+      playTone(523.25, 0.12, 'triangle', 0.12);
+      setTimeout(() => playTone(659.25, 0.12, 'triangle', 0.12), 110);
+      setTimeout(() => playTone(783.99, 0.22, 'triangle', 0.14), 220);
+    }
+
+    /**
+     * =========================================================
+     * 2-1. 오디오 & 토스트 알림 헬퍼
+     * =========================================================
+     */
+    let audioCtx = null;
+    let toastTimerId = null;
+
+    function ensureAudioContext() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function showToast(message) {
+      const toastBox = document.getElementById('toastBox');
+      if (!toastBox) return;
+      toastBox.textContent = message;
+      toastBox.classList.remove('hidden');
+      if (toastTimerId) clearTimeout(toastTimerId);
+      toastTimerId = setTimeout(() => {
+        toastBox.classList.add('hidden');
+      }, 2800);
+    }
+
+    /**
+     * =========================================================
+     * 3. 앱 상태 (State) 및 초기화
+     * =========================================================
+     */
+    const STRETCH_INTERVAL_MIN = 5; // 5분마다 기지개 미션
+    const STRETCH_INTERVAL_SEC = STRETCH_INTERVAL_MIN * 60; // 300초
+    const STRETCH_TARGET_COMBO = 12;
+    const DAILY_STORAGE_KEY = 'turtleEscapeDaily';
+
+    function getLocalDateKey(date = new Date()) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    const state = {
+      posture: 'STANDBY',
+      prevPosture: 'STANDBY',
+      tiltAngle: 0,
+      soundEnabled: true,
+      goodMinutes: 0,
+      warnCount: 0,
+      coins: 0,
+      growth: 0, // 0 ~ 100
+      playerHp: 100,
+      combo: 0,
+      bossHp: 100,
+      bossWave: 1,
+      missionClears: 0,
+      stretchRemainingMin: STRETCH_INTERVAL_MIN,
+      stretchRemainingSec: STRETCH_INTERVAL_SEC,
+      stretchOpen: false,
+      stretchCombo: 0,
+      stretchTimeLeft: 10,
+      stretchIntervalId: null,
+      badDurationTicks: 0,
+      waterCount: 0,
+      eyeRestCount: 0,
+      goodTicks: 0,
+      totalTicks: 0,
+    };
+
+    const STRETCH_TIPS = [
+      { title: '턱 당기기 (Chin Tuck)', desc: '시선은 정면을 두고 턱을 목 쪽으로 수평하게 당겨 5초간 유지하세요.' },
+      { title: '가슴 활짝 열기', desc: '등 뒤에서 깍지를 끼고 어깨를 아래로 내리며 가슴을 10초간 펴세요.' },
+      { title: '어깨 으쓱 & 내리기', desc: '어깨를 귀까지 쭉 올렸다가 툭 힘 빼며 내려 긴장을 풀어주세요.' },
+    ];
+
+    function saveDailyRecord() {
+      try {
+        localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify({
+          date: getLocalDateKey(),
+          goodMinutes: state.goodMinutes,
+          warnCount: state.warnCount,
+          coins: state.coins,
+          waterCount: state.waterCount,
+          eyeRestCount: state.eyeRestCount,
+          missionClears: state.missionClears,
+          goodTicks: state.goodTicks,
+          totalTicks: state.totalTicks,
+        }));
+      } catch (e) {}
+    }
+
+    function loadDailyRecord() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(DAILY_STORAGE_KEY) || 'null');
+        if (!saved) return;
+        const todayKey = getLocalDateKey();
+        if (saved.date !== todayKey) {
+          localStorage.removeItem(DAILY_STORAGE_KEY);
+          return;
+        }
+        state.goodMinutes = saved.goodMinutes || 0;
+        state.warnCount = saved.warnCount || 0;
+        state.coins = saved.coins || 0;
+        state.waterCount = saved.waterCount || 0;
+        state.eyeRestCount = saved.eyeRestCount || 0;
+        state.missionClears = saved.missionClears || 0;
+        state.goodTicks = saved.goodTicks || 0;
+        state.totalTicks = saved.totalTicks || 0;
+      } catch (e) {}
+    }
+
+    /**
+     * =========================================================
+     * 4. DOM 요소 캐싱
+     * =========================================================
+     */
+    const el = {
+      battleTabBtn: document.getElementById('battleTabBtn'),
+      guideTabBtn: document.getElementById('guideTabBtn'),
+      battleView: document.getElementById('battleView'),
+      guideView: document.getElementById('guideView'),
+      frontModeBtn: document.getElementById('frontModeBtn'),
+      sideModeBtn: document.getElementById('sideModeBtn'),
+      metricLabel1: document.getElementById('metricLabel1'),
+      metricValue1: document.getElementById('metricValue1'),
+      metricRow2: document.getElementById('metricRow2'),
+      metricValue2: document.getElementById('metricValue2'),
+      modeDescText: document.getElementById('modeDescText'),
+      soundToggleBtn: document.getElementById('soundToggleBtn'),
+      resetBtn: document.getElementById('resetBtn'),
+      triggerStretchBtn: document.getElementById('triggerStretchBtn'),
+      statusBanner: document.getElementById('statusBanner'),
+      statusBadgeText: document.getElementById('statusBadgeText'),
+      statusCodeBadge: document.getElementById('statusCodeBadge'),
+      statusSubText: document.getElementById('statusSubText'),
+      titleBadge: document.getElementById('titleBadge'),
+      petContainer: document.getElementById('petContainer'),
+      petStageBadge: document.getElementById('petStageBadge'),
+      growthBar: document.getElementById('growthBar'),
+      growthPercentText: document.getElementById('growthPercentText'),
+      playerHpBar: document.getElementById('playerHpBar'),
+      playerHpText: document.getElementById('playerHpText'),
+      comboBadge: document.getElementById('comboBadge'),
+      coinText: document.getElementById('coinText'),
+      bossCard: document.getElementById('bossCard'),
+      bossContainer: document.getElementById('bossContainer'),
+      bossHpBar: document.getElementById('bossHpBar'),
+      bossHpText: document.getElementById('bossHpText'),
+      bossEmoji: document.getElementById('bossEmoji'),
+      bossStatusBadge: document.getElementById('bossStatusBadge'),
+      goodTimeText: document.getElementById('goodTimeText'),
+      warnCountText: document.getElementById('warnCountText'),
+      nextStretchText: document.getElementById('nextStretchText'),
+      postureRateText: document.getElementById('postureRateText'),
+      waterBtn: document.getElementById('waterBtn'),
+      waterCountText: document.getElementById('waterCountText'),
+      eyeRestBtn: document.getElementById('eyeRestBtn'),
+      eyeRestCountText: document.getElementById('eyeRestCountText'),
+      tipTitleText: document.getElementById('tipTitleText'),
+      tipDescText: document.getElementById('tipDescText'),
+      stretchModal: document.getElementById('stretchModal'),
+      stretchActionBtn: document.getElementById('stretchActionBtn'),
+      stretchCloseBtn: document.getElementById('stretchCloseBtn'),
+      stretchProgressBar: document.getElementById('stretchProgressBar'),
+      stretchComboText: document.getElementById('stretchComboText'),
+      stretchTimerText: document.getElementById('stretchTimerText'),
+      stretchEmoji: document.getElementById('stretchEmoji'),
+      toastBox: document.getElementById('toastBox'),
+    };
+
+    /**
+     * =========================================================
+     * 5. 유틸리티 & 렌더링 함수
+     * =========================================================
+     */
+    function formatMinutes(totalMin) {
+      const m = Math.max(0, Math.floor(totalMin));
+      const sec = Math.floor((Math.max(0, totalMin) - m) * 60);
+      return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    }
+
+    function formatSeconds(totalSec) {
+      const safe = Math.max(0, Math.floor(totalSec));
+      const m = Math.floor(safe / 60);
+      const s = safe % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function spawnDamagePopup(container, text, colorClass = 'text-amber-300') {
+      const popup = document.createElement('span');
+      popup.className = `damage-popup ${colorClass}`;
+      popup.textContent = text;
+      popup.style.left = `${35 + Math.random() * 30}%`;
+      popup.style.top = `${20 + Math.random() * 20}%`;
+      container.appendChild(popup);
+      setTimeout(() => popup.remove(), 750);
+    }
+
+    function triggerBossHitEffect(dmgText) {
+      el.bossEmoji.classList.remove('animate-hit');
+      void el.bossEmoji.offsetWidth;
+      el.bossEmoji.classList.add('animate-hit');
+      spawnDamagePopup(el.bossContainer, dmgText, 'text-amber-300');
+      el.petContainer.classList.remove('animate-pet-attack');
+      void el.petContainer.offsetWidth;
+      el.petContainer.classList.add('animate-pet-attack');
+      spawnBattleProjectile(true, state.combo >= 5 ? '🔥' : '✨');
+    }
+
+    function triggerPlayerHitEffect(dmgText) {
+      el.statusBanner.classList.remove('animate-shake');
+      void el.statusBanner.offsetWidth;
+      el.statusBanner.classList.add('animate-shake');
+      spawnDamagePopup(el.petContainer, dmgText, 'text-rose-400');
+      el.bossContainer.classList.remove('animate-boss-attack');
+      void el.bossContainer.offsetWidth;
+      el.bossContainer.classList.add('animate-boss-attack');
+      spawnBattleProjectile(false, '⚡');
+    }
+
+    function spawnBattleProjectile(toRight, emoji) {
+      const proj = document.createElement('div');
+      proj.className = `battle-projectile ${toRight ? 'animate-proj-right' : 'animate-proj-left'}`;
+      proj.textContent = emoji;
+      document.body.appendChild(proj);
+      setTimeout(() => proj.remove(), 450);
+    }
+
+    function getPetStageInfo() {
+      if (state.growth >= 75) {
+        return { label: 'Lv.3 건강한 학', emoji: '🦢', bg: 'bg-teal-500/15' };
+      }
+      if (state.growth >= 35) {
+        return { label: 'Lv.2 쑥쑥 기린', emoji: '🦒', bg: 'bg-amber-500/15' };
+      }
+      return { label: 'Lv.1 아기 거북이', emoji: '🐢', bg: 'bg-emerald-500/15' };
+    }
+
+    function getTitleText() {
+      if (state.missionClears >= 2 || state.growth >= 75) return '👑 오늘의 척추 요정';
+      if (state.growth >= 35) return '🦒 꼿꼿한 기린';
+      if (state.warnCount >= 3) return '🐢 탈출 준비생';
+      return '🌱 자세 새싹';
+    }
+
+    function renderUI() {
+      // 정면/측면 실시간 각도 표시
+      if (webcamInput.mode === 'FRONT') {
+        el.metricLabel1.textContent = '어깨 수평 기울기';
+        el.metricValue1.textContent = `${Math.round(webcamInput.shoulderAngle)}°`;
+        el.metricValue1.className = `text-lg font-black ${
+          webcamInput.ready && webcamInput.shoulderAngle >= 8 ? 'text-rose-400' : 'text-emerald-400'
+        }`;
+        el.metricRow2.classList.add('hidden');
+        el.metricRow2.classList.remove('flex');
+        el.modeDescText.textContent = '양쪽 어깨의 높이 차이(각도)가 8° 이상이면 어깨 불균형으로 판정합니다.';
+      } else {
+        el.metricLabel1.textContent = '목 기울기 (귀-어깨)';
+        el.metricValue1.textContent = `${Math.round(webcamInput.neckAngle)}°`;
+        el.metricValue1.className = `text-lg font-black ${
+          webcamInput.ready && webcamInput.neckAngle >= 20 ? 'text-rose-400' : 'text-emerald-400'
+        }`;
+        el.metricRow2.classList.remove('hidden');
+        el.metricRow2.classList.add('flex');
+        el.metricValue2.textContent = `${Math.round(webcamInput.waistAngle)}°`;
+        el.metricValue2.className = `text-lg font-black ${
+          webcamInput.ready && webcamInput.waistAngle >= 15 ? 'text-amber-400' : 'text-emerald-400'
+        }`;
+        el.modeDescText.textContent = '목 20° 이상 시 거북목, 허리 15° 이상 시 허리 굽음으로 판정합니다.';
+      }
+
+      // 카메라 대기 중 상태 (카메라 OFF, 인식 끊김, 신뢰도 부족)
+      const isCameraDetecting = webcamInput.enabled && webcamInput.ready;
+      if (!isCameraDetecting) {
+        el.statusBanner.className =
+          'rounded-2xl p-5 border flex flex-wrap items-center justify-between gap-4 transition-all duration-300 shadow-xl bg-slate-900/90 border-slate-700';
+        el.statusBadgeText.textContent = '카메라 대기 중';
+        el.statusBadgeText.className = 'text-2xl sm:text-3xl font-black text-slate-300';
+        el.statusSubText.textContent = webcamInput.enabled
+          ? '자세 인식이 끊겼거나 신뢰도가 낮아 대기 중입니다. 상체가 보이게 맞춰주세요.'
+          : '좌측 패널에서 [카메라 켜기]를 눌러 내 자세를 인식하세요.';
+        el.statusCodeBadge.textContent = 'STANDBY';
+        el.titleBadge.textContent = getTitleText();
+        el.petContainer.classList.add('animate-float');
+        el.petContainer.classList.remove('animate-warn');
+      } else if (state.posture === 'GOOD') {
+        el.statusBanner.className =
+          'rounded-2xl p-5 border flex flex-wrap items-center justify-between gap-4 transition-all duration-300 shadow-xl bg-emerald-500/15 border-emerald-400/40';
+        el.statusBadgeText.textContent = '바른 자세 유지 중!';
+        el.statusBadgeText.className = 'text-2xl sm:text-3xl font-black text-emerald-300';
+        el.statusSubText.textContent = '좋아요! 캐릭터가 쑥쑥 자라고 보스 체력이 깎이고 있어요.';
+        el.statusCodeBadge.textContent = state.posture;
+        el.titleBadge.textContent = getTitleText();
+        el.petContainer.classList.add('animate-float');
+        el.petContainer.classList.remove('animate-warn');
+      } else if (state.posture === 'FORWARD_HEAD') {
+        el.statusBanner.className =
+          'rounded-2xl p-5 border flex flex-wrap items-center justify-between gap-4 transition-all duration-300 shadow-xl bg-rose-500/15 border-rose-400/50';
+        el.statusBadgeText.textContent = '거북목 주의! 목을 당기세요';
+        el.statusBadgeText.className = 'text-2xl sm:text-3xl font-black text-rose-300';
+        el.statusSubText.textContent = '고개가 앞으로 숙여졌어요! 성장이 멈추고 캐릭터가 숨었습니다.';
+        el.statusCodeBadge.textContent = state.posture;
+        el.titleBadge.textContent = getTitleText();
+        el.petContainer.classList.remove('animate-float');
+        el.petContainer.classList.add('animate-warn');
+      } else {
+        el.statusBanner.className =
+          'rounded-2xl p-5 border flex flex-wrap items-center justify-between gap-4 transition-all duration-300 shadow-xl bg-amber-500/15 border-amber-400/50';
+        el.statusBadgeText.textContent = webcamInput.mode === 'FRONT' ? '어깨 기울어짐 주의!' : '허리 기울어짐 주의!';
+        el.statusBadgeText.className = 'text-2xl sm:text-3xl font-black text-amber-300';
+        el.statusSubText.textContent = webcamInput.mode === 'FRONT'
+          ? '양쪽 어깨의 수평을 맞춰주세요!'
+          : '상체와 허리를 곧게 펴고 잠시 기지개를 켜볼까요?';
+        el.statusCodeBadge.textContent = state.posture;
+        el.titleBadge.textContent = getTitleText();
+        el.petContainer.classList.remove('animate-float');
+        el.petContainer.classList.add('animate-warn');
+      }
+
+      // 캐릭터 출력
+      const pet = getPetStageInfo();
+      el.petStageBadge.textContent = pet.label;
+      el.petContainer.innerHTML = `
+        <div class="w-28 h-28 sm:w-36 sm:h-36 rounded-full ${pet.bg} border-2 border-sky-400/40 flex items-center justify-center text-6xl sm:text-7xl shadow-[0_0_28px_rgba(56,189,248,0.28)] select-none">
+          ${pet.emoji}
+        </div>
+      `;
+
+      // 게이지 및 지표
+      const growthRounded = Math.min(100, Math.round(state.growth));
+      el.growthBar.style.width = `${growthRounded}%`;
+      el.growthPercentText.textContent = `${growthRounded}%`;
+      const playerHpRounded = Math.max(0, Math.round(state.playerHp));
+      el.playerHpBar.style.width = `${playerHpRounded}%`;
+      el.playerHpText.textContent = `${playerHpRounded} / 100`;
+      el.comboBadge.textContent = state.combo >= 5 ? `🔥 FEVER 콤보 x${state.combo}` : `🔥 콤보 x${state.combo}`;
+      el.comboBadge.className = state.combo >= 5 ? 'font-black text-amber-300 animate-pulse' : 'font-black text-emerald-300';
+      el.coinText.textContent = `🪙 ${state.coins} 코인`;
+
+      const hpRounded = Math.max(0, Math.round(state.bossHp));
+      el.bossHpBar.style.width = `${hpRounded}%`;
+      el.bossHpText.textContent = `Lv.${state.bossWave} | ${hpRounded} / 100`;
+      if (hpRounded <= 0) {
+        el.bossEmoji.textContent = '💥';
+        el.bossStatusBadge.textContent = '처치 완료!';
+        el.bossStatusBadge.className =
+          'px-2.5 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+      } else if (!isCameraDetecting) {
+        el.bossEmoji.textContent = '👾';
+        el.bossStatusBadge.textContent = '대기 중';
+        el.bossStatusBadge.className =
+          'px-2.5 py-1 rounded-full text-xs font-black bg-slate-700/60 text-slate-300 border border-slate-600/50';
+      } else {
+        el.bossEmoji.textContent = state.posture === 'GOOD' ? '😵' : '😈';
+        el.bossStatusBadge.textContent = state.posture === 'GOOD' ? '피해 입는 중!' : '회복 주의!';
+        el.bossStatusBadge.className =
+          'px-2.5 py-1 rounded-full text-xs font-black bg-rose-500/20 text-rose-300 border border-rose-400/30';
+      }
+
+      el.goodTimeText.textContent = formatMinutes(state.goodMinutes);
+      el.warnCountText.textContent = `${state.warnCount}회`;
+      el.nextStretchText.textContent = formatSeconds(state.stretchRemainingSec);
+      const rate = state.totalTicks > 0 ? Math.round((state.goodTicks / state.totalTicks) * 100) : 100;
+      el.postureRateText.textContent = `${rate}%`;
+      el.waterCountText.textContent = `${state.waterCount}잔`;
+      el.eyeRestCountText.textContent = `${state.eyeRestCount}회`;
+    }
+
+    /**
+     * =========================================================
+     * 6. 5분 기지개 미니게임 & 폭죽(Confetti) 연출
+     * =========================================================
+     */
+    function openStretchModal() {
+      state.stretchOpen = true;
+      state.stretchCombo = 0;
+      state.stretchTimeLeft = 10;
+      el.stretchModal.classList.remove('hidden');
+      el.stretchModal.classList.add('flex');
+      updateStretchUI();
+
+      if (state.stretchIntervalId) clearInterval(state.stretchIntervalId);
+      // 미니게임 제한 시간은 실제 1초씩 카운트다운
+      state.stretchIntervalId = setInterval(() => {
+        if (!state.stretchOpen) return;
+        state.stretchTimeLeft = Math.max(0, state.stretchTimeLeft - 1);
+        el.stretchTimerText.textContent = state.stretchTimeLeft;
+        if (state.stretchTimeLeft <= 0) {
+          closeStretchModal();
+          state.playerHp = Math.max(10, state.playerHp - 15);
+          state.stretchRemainingMin = STRETCH_INTERVAL_MIN;
+          state.stretchRemainingSec = STRETCH_INTERVAL_SEC;
+          playWarningSound();
+          showToast('⏰ 시간 초과! 거북목 괴물의 반격 (-15 HP)');
+          renderUI();
+        }
+      }, 1000);
+    }
+
+    function closeStretchModal() {
+      state.stretchOpen = false;
+      if (state.stretchIntervalId) {
+        clearInterval(state.stretchIntervalId);
+        state.stretchIntervalId = null;
+      }
+      el.stretchModal.classList.add('hidden');
+      el.stretchModal.classList.remove('flex');
+    }
+
+    function updateStretchUI() {
+      const pct = Math.min(100, Math.round((state.stretchCombo / STRETCH_TARGET_COMBO) * 100));
+      el.stretchProgressBar.style.width = `${pct}%`;
+      el.stretchComboText.textContent = `${state.stretchCombo} / ${STRETCH_TARGET_COMBO}`;
+      el.stretchTimerText.textContent = state.stretchTimeLeft;
+      el.stretchEmoji.textContent = state.stretchCombo % 2 === 0 ? '🙆' : '🙌';
+    }
+
+    function triggerStretchHit() {
+      if (!state.stretchOpen) return;
+      state.stretchCombo += 1;
+      playComboSound(state.stretchCombo);
+      updateStretchUI();
+
+      if (state.stretchCombo >= STRETCH_TARGET_COMBO) {
+        state.missionClears += 1;
+        state.coins += 30;
+        state.playerHp = Math.min(100, state.playerHp + 20);
+        state.growth = Math.min(100, state.growth + 18);
+        state.bossHp = Math.max(0, state.bossHp - 22);
+        state.stretchRemainingMin = STRETCH_INTERVAL_MIN;
+        state.stretchRemainingSec = STRETCH_INTERVAL_SEC;
+        playSuccessFanfare();
+        launchConfetti();
+        triggerBossHitEffect('-22 CRITICAL!');
+        closeStretchModal();
+        showToast('🎉 기지개 필살기 성공! +30 코인 & HP 회복 & 보스 대미지 22!');
+        renderUI();
+      }
+    }
+
+    // 반응형 캔버스 폭죽
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const cCtx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+
+    function resizeConfettiCanvas() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+
+    function launchConfetti() {
+      const colors = ['#10b981', '#fbbf24', '#6366f1', '#f43f5e', '#38bdf8'];
+      for (let i = 0; i < 85; i++) {
+        confettiParticles.push({
+          x: window.innerWidth / 2,
+          y: window.innerHeight / 2,
+          vx: (Math.random() - 0.5) * 14,
+          vy: (Math.random() - 0.7) * 14,
+          size: 5 + Math.random() * 6,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 80 + Math.random() * 40,
+        });
+      }
+    }
+
+    function animateConfetti() {
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiParticles = confettiParticles.filter((p) => p.life > 0);
+      for (const p of confettiParticles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.28; // 중력
+        p.life -= 1;
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(p.x, p.y, p.size, p.size);
+      }
+      requestAnimationFrame(animateConfetti);
+    }
+
+    /**
+     * =========================================================
+     * 7. 메인 시뮬레이션 루프 (1초마다 판정·누적)
+     * =========================================================
+     */
+    function simulationTick() {
+      // 카메라가 꺼져 있거나 아직 자세 인식이 안 된 상태에서는 콤보·전투·경고를 진행하지 않음
+      const microbitData = readPostureFromMicrobit();
+      const isDetecting = Boolean(microbitData) || (webcamInput.enabled && webcamInput.ready);
+
+      if (!isDetecting) {
+        state.posture = 'STANDBY';
+        state.prevPosture = 'STANDBY';
+        state.tiltAngle = 0;
+        state.combo = 0;
+        state.badDurationTicks = 0;
+        renderUI();
+        return;
+      }
+
+      // 입력 어댑터에서 현재 자세 읽기
+      const input = getCurrentPostureInput();
+      state.prevPosture = state.posture;
+      state.posture = input.posture;
+      state.tiltAngle = input.tiltAngle;
+
+      // 시간 증가 단위 (실시간 1초)
+      const deltaSec = 1;
+      const deltaMin = deltaSec / 60;
+      state.totalTicks += 1;
+
+      if (state.posture === 'GOOD') {
+        state.goodTicks += 1;
+        state.badDurationTicks = 0;
+        state.combo += 1;
+        state.goodMinutes += deltaMin;
+        state.growth = Math.min(100, state.growth + 0.25);
+        state.coins += state.combo >= 5 ? 2 : 1;
+        const dmg = state.combo >= 5 ? 1.5 : 0.8;
+        state.bossHp = Math.max(0, state.bossHp - dmg);
+        if (state.combo % 5 === 0) {
+          triggerBossHitEffect(`-${dmg.toFixed(1)} COMBO!`);
+        }
+        if (state.bossHp <= 0) {
+          state.bossWave += 1;
+          state.bossHp = 100;
+          state.coins += 50;
+          playSuccessFanfare();
+          launchConfetti();
+          showToast(`🏆 보스 처치! Lv.${state.bossWave} 거북목 괴물이 등장했습니다 (+50 코인)`);
+        }
+      } else {
+        state.combo = 0;
+        state.badDurationTicks += 1;
+        const enemyDmg = 1;
+        state.playerHp = Math.max(0, state.playerHp - enemyDmg);
+        triggerPlayerHitEffect(`-${enemyDmg}`);
+        if (state.prevPosture === 'GOOD') {
+          state.warnCount += 1;
+          playWarningSound();
+        } else if (state.badDurationTicks % 4 === 0) {
+          playWarningSound();
+        }
+        if (state.playerHp <= 0) {
+          state.playerHp = 100;
+          state.coins = Math.max(0, state.coins - 10);
+          showToast('💫 체력이 다해 기절했습니다! 잠시 스트레칭 후 다시 도전하세요 (-10 코인)');
+        }
+      }
+
+      // 다음 스트레칭 타이머 감소 (실제 5분=300초 간격 유지)
+      if (!state.stretchOpen) {
+        state.stretchRemainingSec = Math.max(0, state.stretchRemainingSec - 1);
+        state.stretchRemainingMin = state.stretchRemainingSec / 60;
+        if (state.stretchRemainingSec === 0) {
+          openStretchModal();
+          playWarningSound();
+        }
+      }
+
+      saveDailyRecord();
+      renderUI();
+    }
+
+    /**
+     * =========================================================
+     * 8. 이벤트 바인딩
+     * =========================================================
+     */
+    function switchMainTab(tab) {
+      const isBattle = tab === 'battle';
+      el.battleView.classList.toggle('hidden', !isBattle);
+      el.guideView.classList.toggle('hidden', isBattle);
+
+      el.battleTabBtn.className = isBattle
+        ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-extrabold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 transition'
+        : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-extrabold text-slate-400 hover:text-slate-200 transition';
+      el.guideTabBtn.className = !isBattle
+        ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-extrabold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 transition'
+        : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-extrabold text-slate-400 hover:text-slate-200 transition';
+    }
+
+    el.battleTabBtn.addEventListener('click', () => switchMainTab('battle'));
+    el.guideTabBtn.addEventListener('click', () => switchMainTab('guide'));
+
+    el.frontModeBtn.addEventListener('click', () => setCameraMode('FRONT'));
+    el.sideModeBtn.addEventListener('click', () => setCameraMode('SIDE'));
+
+    el.soundToggleBtn.addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      el.soundToggleBtn.textContent = state.soundEnabled ? '🔊 경고음 ON' : '🔇 경고음 OFF';
+    });
+
+    const webcamToggleBtn = document.getElementById('webcamToggleBtn');
+    if (webcamToggleBtn) {
+      webcamToggleBtn.addEventListener('click', () => {
+        if (webcamInput.enabled) {
+          stopWebcam();
+          renderUI();
+          showToast('카메라가 꺼졌습니다.');
+        } else {
+          startWebcam();
+        }
+      });
+    }
+
+    el.triggerStretchBtn.addEventListener('click', openStretchModal);
+    el.waterBtn.addEventListener('click', () => {
+      state.waterCount += 1;
+      state.playerHp = Math.min(100, state.playerHp + 5);
+      state.coins += 5;
+      playTone(620, 0.1, 'sine', 0.09);
+      showToast('🥤 수분 충전 완료! +5 HP & +5 코인');
+      saveDailyRecord();
+      renderUI();
+    });
+    el.eyeRestBtn.addEventListener('click', () => {
+      state.eyeRestCount += 1;
+      state.playerHp = Math.min(100, state.playerHp + 5);
+      state.coins += 5;
+      const tip = STRETCH_TIPS[state.eyeRestCount % STRETCH_TIPS.length];
+      el.tipTitleText.textContent = tip.title;
+      el.tipDescText.textContent = tip.desc;
+      playTone(540, 0.1, 'triangle', 0.09);
+      showToast('👀 눈 휴식 완료! +5 HP & 스트레칭 팁 갱신');
+      saveDailyRecord();
+      renderUI();
+    });
+    el.stretchActionBtn.addEventListener('click', triggerStretchHit);
+    el.stretchCloseBtn.addEventListener('click', () => {
+      state.stretchRemainingMin = STRETCH_INTERVAL_MIN;
+      state.stretchRemainingSec = STRETCH_INTERVAL_SEC;
+      closeStretchModal();
+      renderUI();
+    });
+
+    // 스페이스바로 미니게임 연타
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && state.stretchOpen) {
+        e.preventDefault();
+        triggerStretchHit();
+      }
+    });
+
+    // 시연 초기화 버튼
+    el.resetBtn.addEventListener('click', () => {
+      resetWebcamDetectionState(webcamInput.enabled ? 'STANDBY' : 'STANDBY');
+      state.posture = 'STANDBY';
+      state.prevPosture = 'STANDBY';
+      state.tiltAngle = 0;
+      state.goodMinutes = 0;
+      state.warnCount = 0;
+      state.coins = 0;
+      state.growth = 0;
+      state.playerHp = 100;
+      state.combo = 0;
+      state.bossHp = 100;
+      state.bossWave = 1;
+      state.missionClears = 0;
+      state.stretchRemainingMin = STRETCH_INTERVAL_MIN;
+      state.stretchRemainingSec = STRETCH_INTERVAL_SEC;
+      state.badDurationTicks = 0;
+      state.waterCount = 0;
+      state.eyeRestCount = 0;
+      state.goodTicks = 0;
+      state.totalTicks = 0;
+      saveDailyRecord();
+      closeStretchModal();
+      showToast('↺ 시연 상태가 초기화되었습니다.');
+      renderUI();
+    });
+
+    window.addEventListener('resize', resizeConfettiCanvas);
+
+    // 앱 시작
+    window.onload = function () {
+      loadDailyRecord();
+      resizeConfettiCanvas();
+      animateConfetti();
+      renderUI();
+      setInterval(simulationTick, 1000);
+    };
   </script>
 </body>
 </html>
